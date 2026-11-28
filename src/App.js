@@ -135,7 +135,6 @@ function GitHubActivity() {
 
   const today = new Date().toISOString().slice(0, 10);
   const contributionMap = new Map(contributions.map((day) => [day.date, day]));
-  const yearDays = contributions.filter((day) => day.date.startsWith(String(selectedYear) + "-"));
   const first = new Date(Date.UTC(selectedYear, 0, 1));
   const last = new Date(Date.UTC(selectedYear, 11, 31));
   const gridStart = new Date(first);
@@ -166,7 +165,6 @@ function GitHubActivity() {
     longestStreak = Math.max(longestStreak, run);
     previous = currentDate;
   });
-  const streakDays = sorted.filter((day) => day.date <= today);
   let currentStreak = 0;
   let streakCursor = new Date(today + "T00:00:00Z");
   if (!contributionMap.get(today)?.count) streakCursor.setUTCDate(streakCursor.getUTCDate() - 1);
