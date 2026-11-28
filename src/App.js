@@ -104,6 +104,138 @@ function AgenticCaseStudy() {
   </section>;
 }
 
+
+function GitHubActivity() {
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [contributions, setContributions] = useState([]);
+  const [yearTotals, setYearTotals] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("https://github-contributions-api.jogruber.de/v4/sarthakpande108?y=all")
+      .then((response) => {
+        if (!response.ok) throw new Error("GitHub activity is temporarily unavailable.");
+        return response.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setContributions(Array.isArray(data.contributions) ? data.contributions : []);
+        setYearTotals(data.total || {});
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setError("Could not load contribution data right now. Please try again later.");
+        setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const contributionMap = new Map(contributions.map((day) => [day.date, day]));
+  const yearDays = contributions.filter((day) => day.date.startsWith(String(selectedYear) + "-"));
+  const first = new Date(Date.UTC(selectedYear, 0, 1));
+  const last = new Date(Date.UTC(selectedYear, 11, 31));
+  const gridStart = new Date(first);
+  gridStart.setUTCDate(first.getUTCDate() - first.getUTCDay());
+  const gridEnd = new Date(last);
+  gridEnd.setUTCDate(last.getUTCDate() + (6 - last.getUTCDay()));
+  const weeks = [];
+  for (let cursor = new Date(gridStart); cursor <= gridEnd; cursor.setUTCDate(cursor.getUTCDate() + 7)) {
+    const week = [];
+    for (let day = 0; day < 7; day += 1) {
+      const date = new Date(cursor);
+      date.setUTCDate(cursor.getUTCDate() + day);
+      const key = date.toISOString().slice(0, 10);
+      const record = contributionMap.get(key);
+      week.push({ date: key, count: record ? record.count : 0, level: record ? record.level : 0, inYear: date.getUTCFullYear() === selectedYear, future: key > today });
+    }
+    weeks.push(week);
+  }
+
+  const sorted = contributions.filter((day) => day.date <= today).slice().sort((a, b) => a.date.localeCompare(b.date));
+  let longestStreak = 0;
+  let run = 0;
+  let previous = null;
+  sorted.forEach((day) => {
+    const currentDate = new Date(day.date + "T00:00:00Z");
+    const consecutive = previous && (currentDate - previous) === 86400000;
+    run = day.count > 0 ? (consecutive ? run + 1 : 1) : 0;
+    longestStreak = Math.max(longestStreak, run);
+    previous = currentDate;
+  });
+  const streakDays = sorted.filter((day) => day.date <= today);
+  let currentStreak = 0;
+  let streakCursor = new Date(today + "T00:00:00Z");
+  if (!contributionMap.get(today)?.count) streakCursor.setUTCDate(streakCursor.getUTCDate() - 1);
+  while (true) {
+    const key = streakCursor.toISOString().slice(0, 10);
+    if (!(contributionMap.get(key)?.count > 0)) break;
+    currentStreak += 1;
+    streakCursor.setUTCDate(streakCursor.getUTCDate() - 1);
+  }
+  const ninetyDaysAgo = new Date();
+  ninetyDaysAgo.setUTCDate(ninetyDaysAgo.getUTCDate() - 89);
+  const cutoff = ninetyDaysAgo.toISOString().slice(0, 10);
+  const activeDays = contributions.filter((day) => day.date >= cutoff && day.date <= today && day.count > 0).length;
+  const years = [2026, 2025, 2024, 2023, 2022];
+  const monthLabels = weeks.map((week, index) => {
+    const firstDay = week[0].date;
+    const date = new Date(firstDay + "T00:00:00Z");
+    return date.getUTCFullYear() === selectedYear && date.getUTCDate() <= 7 ? { index, label: date.toLocaleString("en", { month: "short", timeZone: "UTC" }) } : null;
+  }).filter(Boolean);
+
+  return (
+    <section className="github-activity section-wrap" id="github">
+      <div className="section-heading">
+        <div><Eyebrow>05 / OPEN SOURCE ACTIVITY</Eyebrow><h2>Consistency in code<span>.</span></h2></div>
+        <p>A live view of my public GitHub contributions, showing the work behind the projects.</p>
+      </div>
+      <div className="github-panel">
+        <div className="github-panel-top">
+          <div className="github-total">
+            <strong>{loading ? "—" : (yearTotals[String(selectedYear)] || 0).toLocaleString("en-IN")}</strong>
+            <span>contributions in {selectedYear}</span>
+          </div>
+          <a className="github-live" href="https://github.com/sarthakpande108" target="_blank" rel="noreferrer"><i /> PUBLIC PROFILE <span>↗</span></a>
+        </div>
+        <div className="github-calendar-card">
+          <div className="github-calendar-head">
+            <div className="github-years" aria-label="Select contribution year">
+              {years.map((year) => <button key={year} className={selectedYear === year ? "active" : ""} onClick={() => setSelectedYear(year)}>{year}</button>)}
+            </div>
+            <a href="https://github.com/sarthakpande108" target="_blank" rel="noreferrer">@sarthakpande108 ↗</a>
+          </div>
+          {loading ? <div className="github-loading">Loading contribution activity<span>•••</span></div> : error ? <div className="github-error">{error}</div> : (
+            <div className="github-calendar-scroll">
+              <div className="github-months" style={{ "--weeks": weeks.length }}>
+                {monthLabels.map((month) => <span key={month.index} style={{ gridColumn: month.index + 1 }}>{month.label}</span>)}
+              </div>
+              <div className="github-calendar-body">
+                <div className="github-weekdays"><span>Mon</span><span>Wed</span><span>Fri</span></div>
+                <div className="github-weeks" style={{ "--weeks": weeks.length }}>
+                  {weeks.map((week, index) => <div className="github-week" key={index}>
+                    {week.map((day) => <span key={day.date} className={`github-day level-${day.level} ${day.inYear && !day.future ? "" : "outside"}`} title={day.inYear ? `${day.count} contributions on ${day.date}` : ""} aria-label={day.inYear ? `${day.count} contributions on ${day.date}` : undefined} />)}
+                  </div>)}
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="github-calendar-legend"><span>Less</span><i className="level-0" /><i className="level-1" /><i className="level-2" /><i className="level-3" /><i className="level-4" /><span>More</span></div>
+        </div>
+        <div className="github-stats">
+          <div><strong>{loading ? "—" : currentStreak}</strong><span>days</span><small>CURRENT STREAK</small></div>
+          <div><strong>{loading ? "—" : longestStreak}</strong><span>days</span><small>LONGEST STREAK</small></div>
+          <div><strong>{loading ? "—" : activeDays}</strong><span>of last 90</span><small>ACTIVE DAYS</small></div>
+        </div>
+        <div className="github-panel-foot"><span>CONTRIBUTION DATA · PUBLIC GITHUB PROFILE</span><a href="https://github.com/sarthakpande108?tab=overview&from=2026-01-01&to=2026-12-31" target="_blank" rel="noreferrer">Explore GitHub activity ↗</a></div>
+      </div>
+    </section>
+  );
+}
+
 function ProjectCard({ project }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -142,7 +274,7 @@ function ProjectCard({ project }) {
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const nav = [["About", "#about"], ["Experience", "#experience"], ["Projects", "#projects"], ["Skills", "#skills"]];
+  const nav = [["About", "#about"], ["Experience", "#experience"], ["Projects", "#projects"], ["Skills", "#skills"], ["GitHub", "#github"]];
   useEffect(() => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduceMotion) return undefined;
@@ -243,8 +375,10 @@ export default function App() {
           <div className="skills-grid">{skills.map((group, index) => <article className="skill-group" key={group.title}><span className="skill-number">0{index + 1}</span><h3>{group.title}</h3><div className="tag-list">{group.items.map(item => <span key={item}>{item}</span>)}</div></article>)}</div>
         </section>
 
+        <GitHubActivity />
+
         <section className="contact section-wrap" id="contact">
-          <Eyebrow>05 / CONTACT</Eyebrow>
+          <Eyebrow>06 / CONTACT</Eyebrow>
           <div className="contact-main"><h2>Have a good<br/><em>problem to solve?</em></h2><div><p>I'm open to Backend AI Engineer opportunities involving Python services, LLM applications, RAG systems, agentic workflows and AI infrastructure.</p><a className="contact-email" href="mailto:sarthakpande1008@gmail.com">sarthakpande1008@gmail.com ↗</a></div></div>
           <div className="contact-links"><a href="https://www.linkedin.com/in/sarthakpande108/" target="_blank" rel="noreferrer">LinkedIn ↗</a><a href="https://github.com/sarthakpande108" target="_blank" rel="noreferrer">GitHub ↗</a><a href="/Sarthak_Pande_GenAI_Resume.pdf" target="_blank" rel="noreferrer">Resume PDF ↗</a></div>
         </section>
